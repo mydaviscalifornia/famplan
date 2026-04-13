@@ -45,6 +45,7 @@ function getDayOwner(day,date) {
   const entries=Object.entries(counts);
   if(!entries.length) return null;
   if(entries.length===1) return entries[0][0];
+  if(entries.some(([k])=>k==="together")) return "together";
   const sorted=entries.sort((a,b)=>b[1]-a[1]);
   if(sorted[0][1]>sorted[1][1]) return sorted[0][0];
   return "split";
@@ -54,7 +55,8 @@ function getDayOwner(day,date) {
 const C = {
   father:    {dot:"#2E8B3A",light:"#D4EDDA",text:"#155724",btn:"#2E8B3A",pill:"#EAF3DE",pillText:"#173404"},
   mother:    {dot:"#C2185B",light:"#FADADD",text:"#7B0032",btn:"#C2185B",pill:"#FBEAF0",pillText:"#4B1528"},
-  alternate: {dot:"#6A3DBB",light:"#EDE7F6",text:"#311B92",btn:"#6A3DBB",pill:"#EDE7F6",pillText:"#26215C"},
+  alternate: {dot:"#0F6E56",light:"#E1F5EE",text:"#085041",btn:"#0F6E56",pill:"#E1F5EE",pillText:"#04342C"},
+  together:  {dot:"#6A3DBB",light:"#EDE7F6",text:"#311B92",btn:"#6A3DBB",pill:"#EDE7F6",pillText:"#26215C"},
   split:     {dot:"#6A3DBB",light:"#EDE7F6",text:"#311B92"},
   wildcard:  {dot:"#3B6D11",btn:"#3B6D11"},
 };
@@ -101,7 +103,7 @@ function ViewToggle({view,setView}) {
 function StatPills({stats}) {
   return (
     <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
-      {[["father","Dad"],["mother","Mom"],["alternate","Alt"]].map(([k,label])=>(
+      {[["father","Dad"],["mother","Mom"],["alternate","Sitter"],["together","Together"]].map(([k,label])=>(
         <span key={k} style={{fontSize:10,fontWeight:500,padding:"3px 8px",borderRadius:20,
           background:C[k].pill,color:C[k].pillText}}>{label} {stats[k]}</span>
       ))}
@@ -112,28 +114,33 @@ function StatPills({stats}) {
 }
 
 // ── DAILY VIEW ────────────────────────────────────────────────────────────────
-function DailyView({date,setDate,data,onUpdate,wildcardLabel}) {
-  const key=fmtKey(date);
-  const day=data[key]||dayDefault();
-  const weekend=isWeekend(date);
-
-  const Block=({title,children})=>(
+function DailyBlock({title,children}) {
+  return (
     <div style={{background:"#fff",border:"0.5px solid #e4e4e4",borderRadius:10,padding:"14px 16px",marginBottom:10}}>
       <div style={{fontSize:9,fontWeight:600,color:"#bbb",letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:12}}>{title}</div>
       {children}
     </div>
   );
+}
 
-  const Row=({label,field})=>(
+function DailyRow({label,field,day,date,onUpdate}) {
+  return (
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"7px 0",borderBottom:"0.5px solid #f2f2f2"}}>
       <span style={{fontSize:13,color:"#555",minWidth:80}}>{label}</span>
       <div style={{display:"flex",gap:4}}>
-        <SelBtn label="Dad"    type="father"    current={day[field]} onClick={v=>onUpdate(date,{[field]:v})} />
-        <SelBtn label="Mom"    type="mother"    current={day[field]} onClick={v=>onUpdate(date,{[field]:v})} />
-        <SelBtn label="Alt"    type="alternate" current={day[field]} onClick={v=>onUpdate(date,{[field]:v})} />
+        <SelBtn label="Dad"      type="father"    current={day[field]} onClick={v=>onUpdate(date,{[field]:v})} />
+        <SelBtn label="Mom"      type="mother"    current={day[field]} onClick={v=>onUpdate(date,{[field]:v})} />
+        <SelBtn label="Sitter"   type="alternate" current={day[field]} onClick={v=>onUpdate(date,{[field]:v})} />
+        <SelBtn label="Together" type="together"  current={day[field]} onClick={v=>onUpdate(date,{[field]:v})} />
       </div>
     </div>
   );
+}
+
+function DailyView({date,setDate,data,onUpdate,wildcardLabel}) {
+  const key=fmtKey(date);
+  const day=data[key]||dayDefault();
+  const weekend=isWeekend(date);
 
   return (
     <div>
@@ -149,10 +156,10 @@ function DailyView({date,setDate,data,onUpdate,wildcardLabel}) {
         <NavBtn onClick={()=>setDate(addDays(date,1))}>›</NavBtn>
       </div>
 
-      <Block title={weekend?"Weekend — custody":"School day — transport"}>
+      <DailyBlock title={weekend?"Weekend — custody":"School day — transport"}>
         {weekend
-          ? <Row label="With" field="custody" />
-          : <><Row label="Drop-off" field="dropoff" /><Row label="Pick-up" field="pickup" /></>
+          ? <DailyRow label="With" field="custody" day={day} date={date} onUpdate={onUpdate} />
+          : <><DailyRow label="Drop-off" field="dropoff" day={day} date={date} onUpdate={onUpdate} /><DailyRow label="Pick-up" field="pickup" day={day} date={date} onUpdate={onUpdate} /></>
         }
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",paddingTop:10}}>
           <span style={{fontSize:13,color:"#555"}}>{wildcardLabel||"Flag"}</span>
@@ -163,9 +170,9 @@ function DailyView({date,setDate,data,onUpdate,wildcardLabel}) {
             color:day.wildcard?"#fff":"#888",cursor:"pointer",
           }}>★ {day.wildcard?"Flagged":"Flag this day"}</button>
         </div>
-      </Block>
+      </DailyBlock>
 
-      <Block title="Notes">
+      <DailyBlock title="Notes">
         <textarea rows={5} value={day.notes||""} onChange={e=>onUpdate(date,{notes:e.target.value})}
           placeholder="What actually happened today? Log incidents, late pickups, no-shows, or any observations…"
           style={{
@@ -181,7 +188,7 @@ function DailyView({date,setDate,data,onUpdate,wildcardLabel}) {
             <button onClick={()=>onUpdate(date,{notes:""})} style={{fontSize:10,color:"#cc4444",background:"none",border:"none",cursor:"pointer"}}>clear</button>
           )}
         </div>
-      </Block>
+      </DailyBlock>
     </div>
   );
 }
@@ -238,9 +245,10 @@ function WeeklyView({weekStart,setWeekStart,data,onUpdate,wildcardLabel}) {
                   <div style={{...cb,flexDirection:"column",alignItems:"flex-start",padding:"5px 8px"}}>
                     <span style={{fontSize:9,color:"#ccc",letterSpacing:"0.05em",textTransform:"uppercase",marginBottom:3}}>with</span>
                     <div style={{display:"flex",gap:3}}>
-                      <SelBtn label="Dad" type="father"    current={day.custody} onClick={v=>onUpdate(date,{custody:v})} />
-                      <SelBtn label="Mom" type="mother"    current={day.custody} onClick={v=>onUpdate(date,{custody:v})} />
-                      <SelBtn label="Alt" type="alternate" current={day.custody} onClick={v=>onUpdate(date,{custody:v})} />
+                      <SelBtn label="Dad"      type="father"    current={day.custody} onClick={v=>onUpdate(date,{custody:v})} />
+                      <SelBtn label="Mom"      type="mother"    current={day.custody} onClick={v=>onUpdate(date,{custody:v})} />
+                      <SelBtn label="Sitter"   type="alternate" current={day.custody} onClick={v=>onUpdate(date,{custody:v})} />
+                      <SelBtn label="Together" type="together"  current={day.custody} onClick={v=>onUpdate(date,{custody:v})} />
                     </div>
                   </div>
                 ):(
@@ -248,17 +256,19 @@ function WeeklyView({weekStart,setWeekStart,data,onUpdate,wildcardLabel}) {
                     <div style={{...cb,flexDirection:"column",alignItems:"flex-start",padding:"5px 8px"}}>
                       <span style={{fontSize:9,color:"#ccc",letterSpacing:"0.05em",textTransform:"uppercase",marginBottom:3}}>drop-off</span>
                       <div style={{display:"flex",gap:3}}>
-                        <SelBtn label="Dad" type="father"    current={day.dropoff} onClick={v=>onUpdate(date,{dropoff:v})} />
-                        <SelBtn label="Mom" type="mother"    current={day.dropoff} onClick={v=>onUpdate(date,{dropoff:v})} />
-                        <SelBtn label="Alt" type="alternate" current={day.dropoff} onClick={v=>onUpdate(date,{dropoff:v})} />
+                        <SelBtn label="Dad"      type="father"    current={day.dropoff} onClick={v=>onUpdate(date,{dropoff:v})} />
+                        <SelBtn label="Mom"      type="mother"    current={day.dropoff} onClick={v=>onUpdate(date,{dropoff:v})} />
+                        <SelBtn label="Sitter"   type="alternate" current={day.dropoff} onClick={v=>onUpdate(date,{dropoff:v})} />
+                        <SelBtn label="Together" type="together"  current={day.dropoff} onClick={v=>onUpdate(date,{dropoff:v})} />
                       </div>
                     </div>
                     <div style={{...cb,flexDirection:"column",alignItems:"flex-start",padding:"5px 8px"}}>
                       <span style={{fontSize:9,color:"#ccc",letterSpacing:"0.05em",textTransform:"uppercase",marginBottom:3}}>pick-up</span>
                       <div style={{display:"flex",gap:3}}>
-                        <SelBtn label="Dad" type="father"    current={day.pickup} onClick={v=>onUpdate(date,{pickup:v})} />
-                        <SelBtn label="Mom" type="mother"    current={day.pickup} onClick={v=>onUpdate(date,{pickup:v})} />
-                        <SelBtn label="Alt" type="alternate" current={day.pickup} onClick={v=>onUpdate(date,{pickup:v})} />
+                        <SelBtn label="Dad"      type="father"    current={day.pickup} onClick={v=>onUpdate(date,{pickup:v})} />
+                        <SelBtn label="Mom"      type="mother"    current={day.pickup} onClick={v=>onUpdate(date,{pickup:v})} />
+                        <SelBtn label="Sitter"   type="alternate" current={day.pickup} onClick={v=>onUpdate(date,{pickup:v})} />
+                        <SelBtn label="Together" type="together"  current={day.pickup} onClick={v=>onUpdate(date,{pickup:v})} />
                       </div>
                     </div>
                   </>
@@ -346,7 +356,7 @@ function MonthlyView({year,month,setYear,setMonth,data,onDayClick}) {
       </div>
 
       <div style={{display:"flex",gap:12,marginTop:14,flexWrap:"wrap",borderTop:"0.5px solid #eee",paddingTop:12,alignItems:"center"}}>
-        {[["father","Dad — green"],["mother","Mom — pink"],["alternate","Alt / Split — purple"]].map(([k,label])=>(
+        {[["father","Dad — green"],["mother","Mom — pink"],["alternate","Sitter — teal"],["together","Together — purple"]].map(([k,label])=>(
           <div key={k} style={{display:"flex",alignItems:"center",gap:5}}>
             <div style={{width:13,height:13,borderRadius:3,background:C[k].light,border:`1.5px solid ${C[k].dot}`}}/>
             <span style={{fontSize:11,color:"#777"}}>{label}</span>
@@ -421,7 +431,7 @@ export default function App() {
   };
 
   function getStats(){
-    const s={father:0,mother:0,alternate:0,wildcard:0};
+    const s={father:0,mother:0,alternate:0,together:0,wildcard:0};
     for(const w of getMonthWeeks(monthYear,monthMonth)) for(const d of w){
       if(d.getMonth()!==monthMonth) continue;
       const day=data[fmtKey(d)]||dayDefault();
